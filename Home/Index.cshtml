@@ -1,0 +1,395 @@
+@{
+    ViewData["Title"] = "Timeline";
+}
+
+<div class="relative min-h-screen overflow-x-hidden">
+  <!-- Decorative floating shapes (minimalist, light blue/grey) -->
+  <div class="pointer-events-none fixed inset-0 overflow-hidden">
+    <div class="absolute -left-20 top-[15%] h-64 w-64 rounded-full bg-sky-200/30 blur-3xl animate-float"></div>
+    <div class="absolute right-0 top-[40%] h-48 w-48 rounded-full bg-slate-200/40 blur-3xl animate-float" style="animation-delay: -2s;"></div>
+    <div class="absolute bottom-[20%] left-1/4 h-32 w-32 rounded-full bg-sky-100/50 blur-2xl animate-float" style="animation-delay: -4s;"></div>
+  </div>
+
+  <div class="relative mx-auto max-w-5xl px-4 py-8">
+    <h1 class="mb-10 text-center text-2xl font-light text-slate-500">Your timeline</h1>
+
+    <div id="timeline-empty" class="hidden py-20 text-center">
+      <p class="text-slate-400">No photos yet.</p>
+      <p class="mt-2 text-sm text-slate-400">Add a photo to start your timeline.</p>
+    </div>
+
+    <div id="timeline-container" class="relative hidden">
+      <!-- Line behind cards (z-0); nodes on top (z-10) -->
+      <div id="timeline-line-track" class="pointer-events-none absolute left-1/2 top-0 z-0 -translate-x-1/2 rounded-full" style="width: 4px; height: 0; background: linear-gradient(to bottom, #38bdf8, #94a3b8, #64748b);"></div>
+      <div id="timeline-nodes" class="relative z-10"></div>
+    </div>
+  </div>
+</div>
+
+<style>
+  @@keyframes timeline-card-in {
+    from { opacity: 0; transform: translateY(24px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .timeline-card-in {
+    animation: timeline-card-in 0.5s ease-out forwards;
+    opacity: 0;
+  }
+</style>
+
+<!-- Upload modal -->
+<div id="upload-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" aria-hidden="true">
+  <div class="w-full max-w-md animate-slide-up rounded-2xl bg-white p-6 shadow-xl" role="dialog" aria-labelledby="upload-modal-title">
+    <h2 id="upload-modal-title" class="text-lg font-medium text-slate-800">Add a photo</h2>
+    <form id="upload-form" class="mt-4 space-y-4">
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Photo</label>
+        <input type="file" name="photo" accept="image/*" required class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 file:mr-3 file:rounded file:border-0 file:bg-sky-100 file:px-3 file:py-1 file:text-sky-700" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Date & time taken</label>
+        <input type="datetime-local" name="takenAt" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Location</label>
+        <input type="text" name="location" placeholder="e.g. Paris, France" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 placeholder-slate-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Caption</label>
+        <textarea name="caption" rows="2" placeholder="Write a caption..." class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 placeholder-slate-400"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="upload-cancel" class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
+        <button type="submit" id="upload-submit" class="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600">Add photo</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+<!-- Edit photo modal -->
+<div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/40 p-4 backdrop-blur-sm" aria-hidden="true">
+  <div class="w-full max-w-md animate-slide-up rounded-2xl bg-white p-6 shadow-xl" role="dialog" aria-labelledby="edit-modal-title">
+    <h2 id="edit-modal-title" class="text-lg font-medium text-slate-800">Edit photo</h2>
+    <form id="edit-form" class="mt-4 space-y-4">
+      <input type="hidden" name="id" id="edit-photo-id" />
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Date & time taken</label>
+        <input type="datetime-local" name="takenAt" id="edit-takenAt" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Location</label>
+        <input type="text" name="location" id="edit-location" placeholder="e.g. Paris, France" class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 placeholder-slate-400" />
+      </div>
+      <div>
+        <label class="block text-sm font-medium text-slate-600">Caption</label>
+        <textarea name="caption" id="edit-caption" rows="3" placeholder="Write a caption..." class="mt-1 block w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-700 placeholder-slate-400"></textarea>
+      </div>
+      <div class="flex justify-end gap-2 pt-2">
+        <button type="button" id="edit-cancel" class="rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-50">Cancel</button>
+        <button type="submit" id="edit-submit" class="rounded-lg bg-sky-500 px-4 py-2 text-sm font-medium text-white hover:bg-sky-600">Save</button>
+      </div>
+    </form>
+  </div>
+</div>
+
+@section Scripts {
+<script>
+(function () {
+  const API = '/api/photos';
+  const UPLOADS = '/uploads/';
+  const IMAGE_API = API + '/image/';
+  const MIN_SEGMENT_PX = 80;
+  const PX_PER_DAY = 4;
+  const MIN_CARD_GAP = 24;
+
+  const timelineEmpty = document.getElementById('timeline-empty');
+  const timelineContainer = document.getElementById('timeline-container');
+  const timelineNodes = document.getElementById('timeline-nodes');
+  const timelineLineTrack = document.getElementById('timeline-line-track');
+  const uploadModal = document.getElementById('upload-modal');
+  const uploadForm = document.getElementById('upload-form');
+  const btnAdd = document.getElementById('btn-add-photo');
+  const btnCancel = document.getElementById('upload-cancel');
+  const editModal = document.getElementById('edit-modal');
+  const editForm = document.getElementById('edit-form');
+  const editCancel = document.getElementById('edit-cancel');
+
+  function toLocalDateTimeInput(isoOrDate) {
+    if (!isoOrDate) return '';
+    const d = new Date(isoOrDate);
+    if (isNaN(d.getTime())) return '';
+    const y = d.getFullYear(), m = String(d.getMonth() + 1).padStart(2, '0'), day = String(d.getDate()).padStart(2, '0');
+    const h = String(d.getHours()).padStart(2, '0'), min = String(d.getMinutes()).padStart(2, '0');
+    return y + '-' + m + '-' + day + 'T' + h + ':' + min;
+  }
+
+  function showModal() {
+    uploadModal.classList.remove('hidden');
+    uploadModal.classList.add('flex');
+    uploadModal.setAttribute('aria-hidden', 'false');
+    const now = new Date();
+    const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    uploadForm.querySelector('[name="takenAt"]').value = local;
+  }
+
+  function hideModal() {
+    uploadModal.classList.add('hidden');
+    uploadModal.classList.remove('flex');
+    uploadModal.setAttribute('aria-hidden', 'true');
+    uploadForm.reset();
+  }
+
+  btnAdd.addEventListener('click', showModal);
+  btnCancel.addEventListener('click', hideModal);
+  uploadModal.addEventListener('click', function (e) {
+    if (e.target === uploadModal) hideModal();
+  });
+
+  function openEditModal(card) {
+    document.getElementById('edit-photo-id').value = card.dataset.photoId || '';
+    document.getElementById('edit-caption').value = card.dataset.caption || '';
+    document.getElementById('edit-location').value = card.dataset.location || '';
+    document.getElementById('edit-takenAt').value = toLocalDateTimeInput(card.dataset.takenAt);
+    editModal.classList.remove('hidden');
+    editModal.classList.add('flex');
+    editModal.setAttribute('aria-hidden', 'false');
+  }
+
+  function hideEditModal() {
+    editModal.classList.add('hidden');
+    editModal.classList.remove('flex');
+    editModal.setAttribute('aria-hidden', 'true');
+  }
+
+  editCancel.addEventListener('click', hideEditModal);
+  editModal.addEventListener('click', function (e) {
+    if (e.target === editModal) hideEditModal();
+  });
+
+  editForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const id = document.getElementById('edit-photo-id').value;
+    if (!id) return;
+    const caption = document.getElementById('edit-caption').value;
+    const location = document.getElementById('edit-location').value;
+    const takenAtVal = document.getElementById('edit-takenAt').value;
+    const takenAt = takenAtVal ? new Date(takenAtVal).toISOString() : null;
+    const submitBtn = document.getElementById('edit-submit');
+    submitBtn.disabled = true;
+    try {
+      const r = await fetch(API + '/' + encodeURIComponent(id), {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ caption: caption || null, location: location || null, takenAt: takenAt })
+      });
+      if (!r.ok) throw new Error('Update failed');
+      hideEditModal();
+      await loadTimeline();
+    } catch (err) {
+      alert(err.message || 'Update failed');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  async function deletePhoto(card) {
+    const id = card.dataset.photoId;
+    if (!id) return;
+    if (!confirm('Delete this photo from your timeline?')) return;
+    try {
+      const r = await fetch(API + '/' + encodeURIComponent(id), { method: 'DELETE' });
+      if (!r.ok) throw new Error('Delete failed');
+      await loadTimeline();
+    } catch (err) {
+      alert(err.message || 'Delete failed');
+    }
+  }
+
+  uploadForm.addEventListener('submit', async function (e) {
+    e.preventDefault();
+    const fd = new FormData(uploadForm);
+    const submitBtn = document.getElementById('upload-submit');
+    submitBtn.disabled = true;
+    try {
+      const r = await fetch(API + '/upload', {
+        method: 'POST',
+        body: fd
+      });
+      if (!r.ok) {
+        const t = await r.text();
+        throw new Error(t || 'Upload failed');
+      }
+      hideModal();
+      await loadTimeline();
+    } catch (err) {
+      alert(err.message || 'Upload failed');
+    } finally {
+      submitBtn.disabled = false;
+    }
+  });
+
+  function formatDate(d) {
+    if (d == null || d === '') return '—';
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return '—';
+    return dt.toLocaleDateString(undefined, { dateStyle: 'medium' });
+  }
+
+  function formatTime(d) {
+    if (d == null || d === '') return '';
+    const dt = new Date(d);
+    if (isNaN(dt.getTime())) return '';
+    return dt.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' });
+  }
+
+  function segmentHeightPx(prevTakenAt, currTakenAt) {
+    if (!prevTakenAt) return MIN_SEGMENT_PX;
+    const prev = new Date(prevTakenAt);
+    const curr = new Date(currTakenAt);
+    if (isNaN(prev.getTime()) || isNaN(curr.getTime())) return MIN_SEGMENT_PX;
+    const days = (prev - curr) / (1000 * 60 * 60 * 24);
+    return Math.max(MIN_SEGMENT_PX, Math.min(400, MIN_SEGMENT_PX + days * PX_PER_DAY));
+  }
+
+  function renderTimeline(photos) {
+    if (!photos || photos.length === 0) {
+      timelineEmpty.classList.remove('hidden');
+      timelineContainer.classList.add('hidden');
+      return;
+    }
+    timelineEmpty.classList.add('hidden');
+    timelineContainer.classList.remove('hidden');
+
+    timelineNodes.innerHTML = '';
+
+    const segmentHeights = [];
+    const nodeElements = [];
+    const sorted = [...photos].sort((a, b) => {
+      const ta = new Date(a.takenAt || a.TakenAt);
+      const tb = new Date(b.takenAt || b.TakenAt);
+      return (isNaN(tb.getTime()) ? 0 : tb.getTime()) - (isNaN(ta.getTime()) ? 0 : ta.getTime());
+    });
+
+    sorted.forEach((photo, i) => {
+      const takenAt = photo.takenAt || photo.TakenAt;
+      const prevTakenAt = i > 0 ? (sorted[i - 1].takenAt || sorted[i - 1].TakenAt) : null;
+      const segPx = segmentHeightPx(prevTakenAt, takenAt);
+      segmentHeights.push(segPx);
+
+      const node = document.createElement('div');
+      node.className = 'absolute left-1/2 flex w-full -translate-x-1/2 items-start justify-center';
+      node.dataset.segmentIndex = i;
+
+      const isLeft = i % 2 === 0;
+      const card = document.createElement('div');
+      card.className = 'photo-card w-full max-w-sm timeline-card-in relative';
+      card.dataset.photoId = photo.id || photo.Id || '';
+      card.dataset.caption = photo.caption || photo.Caption || '';
+      card.dataset.location = photo.location || photo.Location || '';
+      card.dataset.takenAt = takenAt ? new Date(takenAt).toISOString().slice(0, 16) : '';
+      card.style.marginLeft = isLeft ? '-52%' : '2%';
+      card.style.marginRight = isLeft ? '2%' : '-52%';
+      card.style.animationDelay = (i * 0.1) + 's';
+
+      const fileName = photo.fileName || photo.FileName || '';
+      const imgWrap = document.createElement('div');
+      imgWrap.className = 'flex min-h-[8rem] max-h-96 items-center justify-center overflow-hidden bg-slate-100';
+      const img = document.createElement('img');
+      img.src = IMAGE_API + encodeURIComponent(fileName);
+      img.alt = String(photo.caption || photo.Caption || 'Photo');
+      img.className = 'max-h-96 w-full max-w-full object-contain';
+      img.onerror = function () { this.style.background = '#e2e8f0'; this.alt = 'Image not found'; this.onerror = null; };
+      imgWrap.appendChild(img);
+
+      const meta = document.createElement('div');
+      meta.className = 'p-3 text-left';
+      const dateStr = formatDate(takenAt);
+      const timeStr = formatTime(takenAt);
+      const locationStr = photo.location || photo.Location || '';
+      const captionStr = photo.caption || photo.Caption || '';
+      meta.innerHTML = [
+        '<p class="text-sm font-medium text-slate-600">' + escapeHtml(dateStr) + (timeStr ? ' · ' + escapeHtml(timeStr) : '') + '</p>',
+        locationStr ? '<p class="mt-0.5 text-sm text-slate-500">📍 ' + escapeHtml(locationStr) + '</p>' : '',
+        captionStr ? '<p class="mt-1 text-sm text-slate-600">' + escapeHtml(captionStr) + '</p>' : '',
+        '<div class="mt-2 flex gap-2 border-t border-slate-100 pt-2">',
+        '<button type="button" class="photo-edit-btn rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50">Edit</button>',
+        '<button type="button" class="photo-delete-btn rounded-lg border border-red-200 px-3 py-1.5 text-xs font-medium text-red-600 hover:bg-red-50">Delete</button>',
+        '</div>'
+      ].filter(Boolean).join('');
+
+      card.appendChild(imgWrap);
+      card.appendChild(meta);
+
+      card.querySelector('.photo-edit-btn').addEventListener('click', function () {
+        openEditModal(card);
+      });
+      card.querySelector('.photo-delete-btn').addEventListener('click', function () {
+        deletePhoto(card);
+      });
+
+      const dot = document.createElement('div');
+      dot.className = 'timeline-node absolute left-1/2 top-6 h-3 w-3 -translate-x-1/2 rounded-full border-2 border-sky-400 bg-white shadow';
+      dot.style.top = (segPx / 2 - 6) + 'px';
+      node.appendChild(dot);
+      node.appendChild(card);
+      timelineNodes.appendChild(node);
+      nodeElements.push({ node: node, card: card });
+    });
+
+    function layoutNodes() {
+      let topPx = 0;
+      nodeElements.forEach((item, i) => {
+        item.node.style.top = topPx + 'px';
+        const cardHeight = item.card.offsetHeight;
+        topPx += segmentHeights[i] + cardHeight + MIN_CARD_GAP;
+      });
+      const total = topPx + 120;
+      timelineNodes.style.minHeight = total + 'px';
+      if (timelineLineTrack) {
+        timelineLineTrack.style.minHeight = total + 'px';
+        timelineLineTrack.style.height = total + 'px';
+      }
+      return total;
+    }
+
+    let totalHeight = layoutNodes();
+    if (timelineLineTrack) {
+      timelineLineTrack.style.height = totalHeight + 'px';
+      timelineLineTrack.style.minHeight = totalHeight + 'px';
+    }
+
+    nodeElements.forEach(function (item) {
+      const img = item.card.querySelector('img');
+      if (img) img.addEventListener('load', function () {
+        var newTotal = layoutNodes();
+        if (timelineLineTrack) {
+          timelineLineTrack.style.height = newTotal + 'px';
+          timelineLineTrack.style.minHeight = newTotal + 'px';
+        }
+      });
+    });
+  }
+
+  function escapeHtml(s) {
+    if (s == null) return '';
+    const div = document.createElement('div');
+    div.textContent = String(s);
+    return div.innerHTML;
+  }
+
+  async function loadTimeline() {
+    try {
+      const r = await fetch(API);
+      const photos = await r.json();
+      renderTimeline(photos);
+    } catch (e) {
+      timelineEmpty.classList.remove('hidden');
+      timelineContainer.classList.add('hidden');
+      timelineEmpty.querySelector('p').textContent = 'Could not load timeline.';
+    }
+  }
+
+  loadTimeline();
+})();
+</script>
+}
